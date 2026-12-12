@@ -235,14 +235,22 @@ Gantt-style timeline of all detected campaign attempts.
   - **Object** with `scenarios` → also sequential, written as an object so that flags can be added.
   - **Object** with `pool` + `finale` → *pool* campaign (see below).
 - `"require_tag": true` (object form only) makes the campaign **opt-in per play**: only plays whose comment contains `campaign` / `kampagne` (`has_campaign_tag`) are considered for it at all. The filter runs *before* the attempts are built, so an untagged play cannot shift attempt boundaries (`GAP_DAYS`, `won_pool`, `finale_played`) or inflate `play_count`. `BGG_Export.py` prints one line per campaign counting the plays it skipped this way, so a forgotten keyword does not vanish silently.
-- Plays matching campaign scenarios are grouped by hero combination and campaign
+- Plays matching campaign scenarios are grouped by hero combination and campaign (aspects are ignored; in multiplayer plays only your own hero counts)
 - Attempts are split if consecutive plays are more than `GAP_DAYS` (60) days apart
-- An attempt is only exported if at least half of the campaign's scenarios were played **or** a play comment contains `campaign` / `kampagne` (`_qualifies`) — otherwise it counts as an unrelated single scenario. For a `require_tag` campaign the second condition always holds, so a single tagged evening already shows up as a (running) attempt
 - **Status** is assigned as:
   - `completed` — campaign finished (sequential: all scenarios won in order; pool: finale won)
   - `lost` — the last scenario was lost at Expert / Expert II difficulty
   - `in_progress` — last play within 90 days of the most recent play in the dataset
   - `abandoned` — otherwise
+- Whether an attempt is exported depends on its status (`_qualifies`). *Tagged* means at least one of its plays has `campaign` / `kampagne` in the comment; *scenarios* counts distinct scenarios reached, won or lost — replaying the first scenario after a loss is not progress:
+
+  | Status | tagged | untagged |
+  |---|---|---|
+  | `in_progress` | from the 1st play | from the 2nd scenario |
+  | `abandoned` | from 2 scenarios | never |
+  | `completed` / `lost` | always | always |
+
+  An attempt that was never continued after its first evening is therefore not shown once it is abandoned, even if its comment says `Campaign`; while it is still running, a tagged start already shows up. Without the keyword, only reaching the 2nd scenario proves a run, and an abandoned untagged run counts as a series of unrelated single scenarios. In a `require_tag` campaign every play is tagged, so a single pool evening shows up while running and disappears once it is abandoned with only one scenario
 
 **Sequential campaigns** additionally require: a new attempt starts only when the *first* scenario is played (mid-campaign plays without a preceding first-scenario play are ignored as noise), a replay of scenario 0 after progress starts a new attempt, and a forward skip ends the attempt.
 

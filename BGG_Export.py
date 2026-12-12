@@ -559,19 +559,39 @@ if __name__ == "__main__":
     def _qualifies(att, scen_list):
         """Gibt True zurück, wenn der Versuch als Kampagne zählt.
 
-        Bedingung: mindestens die Hälfte der Szenarien wurde gespielt (egal ob
-        Sieg oder Niederlage) ODER mindestens ein Play-Kommentar ist als
-        Kampagnen-Partie markiert.  Andernfalls gilt es als Einzel-Szenario
-        ohne Kampagnenbezug und wird aus der Visualisierung ausgeschlossen.
+        Hängt vom Status ab (att["status"] ist beim Aufruf schon gesetzt, siehe
+        _finalize_attempt) — "markiert" heißt: mindestens eine Partie trägt
+        'campaign'/'kampagne' im Kommentar (has_campaign_tag):
 
-        Bei require_tag-Kampagnen ist die zweite Bedingung immer erfüllt — dort sind
-        ungetaggte Partien schon vorher aussortiert.  Das ist gewollt: ein einzelner
-        markierter Pool-Abend soll als laufender Versuch sichtbar sein.
+          in_progress          markiert → ab der 1. Partie,
+                               sonst    → ab dem 2. erreichten Szenario
+          abandoned            markiert UND mindestens 2 erreichte Szenarien,
+                               sonst nie
+          completed / lost     immer
+
+        "Erreichte Szenarien" zählt verschiedene Szenarien (egal ob Sieg oder
+        Niederlage) — eine Wiederholung des ersten Szenarios nach einer Niederlage
+        ist kein Fortschritt.  Hintergrund: ein Versuch, der nach dem ersten Abend
+        nie fortgesetzt wurde, ist kein Kampagnenversuch, auch wenn "Campaign" im
+        Kommentar steht; solange er läuft, soll ein markierter Start aber schon
+        sichtbar sein.  Ohne Markierung beweist erst das 2. Szenario einen Lauf, und
+        ein abgebrochener Lauf ohne Markierung gilt als Folge einzelner Szenarien.
+
+        scen_list wird nicht mehr gebraucht (früher: Hälfte-Regel) und bleibt nur,
+        damit die Aufrufer unverändert bleiben.
+
+        Bei require_tag-Kampagnen ist jede Partie markiert — ungetaggte sind schon
+        vorher aussortiert.  Ein einzelner markierter Pool-Abend ist damit sichtbar,
+        solange er läuft, und verschwindet, wenn er mit nur einem Szenario abbricht.
         """
-        unique_played = len(set(p["scenario"] for p in att["plays"]))
-        if unique_played >= len(scen_list) / 2:
-            return True
-        return any(has_campaign_tag(p.get("comments", "")) for p in att["plays"])
+        tagged = any(has_campaign_tag(p.get("comments", "")) for p in att["plays"])
+        n_scen = len({p["scenario"] for p in att["plays"]})
+        status = att["status"]
+        if status == "in_progress":
+            return tagged or n_scen >= 2
+        if status == "abandoned":
+            return tagged and n_scen >= 2
+        return True  # completed / lost
 
     # Zwei Plays gehören zum selben Versuch, wenn sie < GAP_DAYS Tage auseinander liegen.
     # Größere Lücken → alter Versuch wird als abgebrochen markiert, neuer beginnt.

@@ -60,6 +60,57 @@ class ExportTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_campaign_visibility_depends_on_status(self):
+        # Letzte Partie im Datensatz: 2026-09-01 → Januar-Versuche sind abgebrochen,
+        # Ende-August-Versuche laufen noch (<= 90 Tage).
+        plays = [
+            # abgebrochen, markiert, nur 1 Szenario → fehlt
+            ('2026-01-01', 'Hulk Aggression vs Crossbones Campaign - won'),
+            # abgebrochen, unmarkiert, 3 Szenarien → fehlt (früher: Hälfte-Regel)
+            ('2026-01-01', 'Thor Aggression vs Crossbones - won'),
+            ('2026-01-02', 'Thor Aggression vs Absorbing Man - won'),
+            ('2026-01-03', 'Thor Aggression vs Taskmaster - lost'),
+            # abgebrochen, markiert, 2 Szenarien → sichtbar
+            ('2026-01-01', 'Captain Marvel Leadership vs Crossbones Campaign - won'),
+            ('2026-01-02', 'Captain Marvel Leadership vs Absorbing Man Campaign - lost'),
+            # laufend, markiert, 1 Partie → sichtbar
+            ('2026-09-01', 'Iron Man Aggression vs Crossbones Campaign - won'),
+            # laufend, unmarkiert, 2 Szenarien → sichtbar
+            ('2026-08-30', 'Tigra Aggression vs Crossbones - won'),
+            ('2026-08-31', 'Tigra Aggression vs Absorbing Man - lost'),
+            # laufend, unmarkiert, zweimal das erste Szenario → fehlt
+            ('2026-08-30', 'Spider-Woman Justice vs Crossbones - lost'),
+            ('2026-08-31', 'Spider-Woman Justice vs Crossbones - won'),
+            # abgeschlossen, unmarkiert → sichtbar
+            ('2026-02-01', 'Adam Warlock vs Magog - won'),
+            ('2026-02-01', 'Adam Warlock vs Spiral - won'),
+            ('2026-02-02', 'Adam Warlock vs Mojo - won'),
+        ]
+        n = len(plays)
+        xml = f'<plays total="{n}">' + ''.join(
+            f'<play id="{n - i}" date="{date}" quantity="1" incomplete="0" nowinstats="0">'
+            f'<comments>{escape(comment)}</comments></play>'
+            for i, (date, comment) in enumerate(plays)
+        ) + '</plays>'
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = os.getcwd()
+            try:
+                os.chdir(tmp)
+                with patch('requests.get', return_value=Mock(text=xml)), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    runpy.run_path(str(ROOT / 'BGG_Export.py'), run_name='__main__')
+                with open('marvel_champions_campaigns.csv', encoding='utf-8', newline='') as f:
+                    attempts = {(r['campaign'], r['heroes'], r['status'])
+                                for r in csv.DictReader(f, delimiter=';')}
+            finally:
+                os.chdir(previous)
+        self.assertEqual(attempts, {
+            ('The Rise of Red Skull', 'Captain Marvel', 'abandoned'),
+            ('The Rise of Red Skull', 'Iron Man', 'in_progress'),
+            ('The Rise of Red Skull', 'Tigra', 'in_progress'),
+            ('Mojo Mania', 'Adam Warlock', 'completed'),
+        })
+
 
 class ChangeCheckTests(unittest.TestCase):
     def test_sync_interval_and_legacy_states(self):
