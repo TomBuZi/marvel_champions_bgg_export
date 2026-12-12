@@ -105,7 +105,12 @@ Play comments are expected in the format:
 - Find-all-positions algorithm handles multiple heroes per play and substring overlaps (e.g. She-Hulk / Hulk)
 - Alias mapping (`hero_aliases.json`) normalises bare names to canonical identities (e.g. `Spider-Man` → `Spider-Man * Peter Parker`)
 - Aspect matching considers every occurrence: `Hulk Aggression + Thor Aggression` assigns Aggression to both heroes. Repeating an aspect within one hero's text still counts it only once.
-- **Multiplayer plays** (more than one `<player>`): the statistics count only your own heroes (`MY_USERID`). Their **names** come from your player's `color` attribute, their **aspects** from the comment: for each own hero, `_own_hero_text` takes the comment section from that hero up to the next recognised hero (`Echo Protection Silk Protection` with `color="Echo"` → `Echo Protection`). `color` usually holds only the name, and on its own the aspect would fall back to `Precon`. If an own hero is missing from the comment, its `color` text is used; if `color` is empty or your player is missing, the whole hero part of the comment counts — teammates included. Solo plays always use the comment. The *Player-Abweichung* entries in `unrecognized_report.csv` are hints only and do not change any statistic.
+- **Hero selection comes from `color`**, in solo and multiplayer plays alike: the statistics count exactly the heroes in your own player's `color` attribute (`MY_USERID`), so teammates named in the comment drop out. Their **aspects** come from the comment, because `color` usually holds only the name and on its own the aspect would fall back to `Precon`. `_own_hero_text` builds the hero text:
+  - If the comment names exactly the heroes in `color` (the normal case, every solo play included), the comment's hero part is kept unchanged, with prefixes such as `SCL 12-3 Game 1` and its order — the `hero` column is shown in the *Alle Partien* tab.
+  - Otherwise it keeps the comment's prefix and, for each own hero, the comment section from that hero up to the next recognised hero (`Echo Protection Silk Protection` with `color="Echo"` → `Echo Protection`). An own hero missing from the comment is appended with its `color` text — so a hero misspelt in the comment still counts, with the `Precon` fallback.
+  - If `color` is empty or your player is missing, the whole hero part of the comment counts — teammates included.
+
+  The *Player-Abweichung* entries in `unrecognized_report.csv` are hints only and do not change any statistic.
 
 ### Modular matching
 
@@ -155,7 +160,7 @@ Module with the BGG fetch and all comment-parsing logic, shared by `BGG_Export.p
 | Function | Purpose |
 |---|---|
 | `fetch_page(username, game_id, page)` | One page (100 plays) of the XML API; retries on 202/429/5xx with exponential backoff |
-| `extract_play_data(play)` | Flat play record for the CSV export (own hero only in multiplayer plays: name from `color`, aspects from the comment) |
+| `extract_play_data(play)` | Flat play record for the CSV export (own heroes only: names from `color`, aspects from the comment) |
 | `assign_hero_aspects(hero_text)` | Heroes in text order with their aspects and unrecognised aspect text |
 | `match_scenario_and_modulars(scenario_text)` | Scenario plus modulars in counting order (explicit → default → auto → `Standard` fallback) |
 | `classify_result(play)` | `win` / `loss` / `incomplete` |
@@ -236,7 +241,7 @@ Gantt-style timeline of all detected campaign attempts.
   - **Object** with `scenarios` → also sequential, written as an object so that flags can be added.
   - **Object** with `pool` + `finale` → *pool* campaign (see below).
 - `"require_tag": true` (object form only) makes the campaign **opt-in per play**: only plays whose comment contains `campaign` / `kampagne` (`has_campaign_tag`) are considered for it at all. The filter runs *before* the attempts are built, so an untagged play cannot shift attempt boundaries (`GAP_DAYS`, `won_pool`, `finale_played`) or inflate `play_count`. `BGG_Export.py` prints one line per campaign counting the plays it skipped this way, so a forgotten keyword does not vanish silently.
-- Plays matching campaign scenarios are grouped by hero combination and campaign (aspects are ignored; in multiplayer plays only your own hero counts)
+- Plays matching campaign scenarios are grouped by hero combination and campaign (aspects are ignored; only your own heroes from `color` count)
 - Attempts are split if consecutive plays are more than `GAP_DAYS` (60) days apart
 - **Status** is assigned as:
   - `completed` — campaign finished (sequential: all scenarios won in order; pool: finale won)

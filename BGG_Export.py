@@ -151,9 +151,9 @@ if __name__ == "__main__":
             all_plays.append(play_data)
 
             # Player-Konsistenzcheck: läuft für alle Partien mit <players>-Block,
-            # unabhängig von der Spieleranzahl.
-            # (Die Datenextraktion — color statt Kommentar — findet nur bei
-            # Mehrspielerparten statt, siehe extract_play_data.)
+            # unabhängig von der Spieleranzahl.  Die Helden kommen aus color, ihre
+            # Aspekte aus dem Kommentar (siehe extract_play_data) — fehlt ein
+            # color-Held im Kommentar, fällt sein Aspekt auf Precon zurück.
             _players_el = p.find("players")
             if _players_el is None:
                 continue

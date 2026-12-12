@@ -182,7 +182,35 @@ class ExtractPlayDataTests(unittest.TestCase):
             [('250203', "Black Panther * T'Challa"), ('0', 'Spider-Man')]),
             [("Black Panther * T'Challa", ['Leadership'])])
 
-    def test_multiplayer_falls_back_to_color_and_solo_uses_comment(self):
+    def test_solo_play_also_takes_heroes_from_color(self):
+        # Zweihändig: beide Helden aus color, Aspekte aus dem Kommentar
+        self.assertEqual(self._hero(
+            'Hulk Aggression + Thor Justice vs Rhino - won', [('250203', 'Hulk / Thor')]),
+            [('Hulk', ['Aggression']), ('Thor', ['Justice'])])
+        # color ist maßgeblich: ein Held nur im Kommentar zählt nicht ...
+        self.assertEqual(self._hero(
+            'Hulk Aggression + Thor Justice vs Rhino - won', [('250203', 'Hulk')]),
+            [('Hulk', ['Aggression'])])
+        # ... und ein im Kommentar nicht erkannter Held zählt trotzdem (ohne Aspekt → Precon)
+        self.assertEqual(self._hero('Ironman Justice vs Rhino - won', [('250203', 'Iron Man')]),
+                         [('Iron Man', ['Precon'])])
+
+    def test_hero_text_keeps_prefix_for_all_plays_tab(self):
+        def hero(comment, players):
+            return bgg_parser.extract_play_data(_play(comment, players))['hero']
+        # Gleiche Helden in color und Kommentar → Text unverändert (inkl. Reihenfolge)
+        self.assertEqual(hero('SCL 12-3 Game 1 Spider-Man Justice vs The Hood - lost',
+                              [('250203', 'Spider-Man * Peter Parker')]),
+                         'SCL 12-3 Game 1 Spider-Man Justice')
+        self.assertEqual(hero('Ms. Marvel Justice She-Hulk Aggression vs Rhino - won',
+                              [('250203', 'She-Hulk / Ms. Marvel')]),
+                         'Ms. Marvel Justice She-Hulk Aggression')
+        # Mitspieler gefiltert → Vorsatz bleibt
+        self.assertEqual(hero('SCL 1-1 Game 1 Echo Protection Silk Protection vs Rhino - won',
+                              [('0', 'Silk'), ('250203', 'Echo')]),
+                         'SCL 1-1 Game 1 Echo Protection')
+
+    def test_falls_back_to_comment_without_usable_color(self):
         # Eigener Held fehlt im Kommentar → color bleibt (Aspekt aus color)
         self.assertEqual(self._hero(
             'Silk Protection vs Rhino - won',
@@ -192,8 +220,9 @@ class ExtractPlayDataTests(unittest.TestCase):
             'Echo Protection Silk Justice vs Rhino - won',
             [('0', 'Silk'), ('250203', '')]),
             [('Echo', ['Protection']), ('Silk', ['Justice'])])
-        # Einzelpartie: Kommentar, color wird ignoriert
-        self.assertEqual(self._hero('Hulk Aggression vs Rhino - won', [('250203', 'Thor')]),
+        # Kein <players>-Block / eigener Player fehlt → Kommentar
+        self.assertEqual(self._hero('Hulk Aggression vs Rhino - won'), [('Hulk', ['Aggression'])])
+        self.assertEqual(self._hero('Hulk Aggression vs Rhino - won', [('0', 'Thor')]),
                          [('Hulk', ['Aggression'])])
 
 

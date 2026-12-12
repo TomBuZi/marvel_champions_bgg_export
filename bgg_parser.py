@@ -183,10 +183,12 @@ def assign_hero_aspects(hero_text):
     return assigned
 
 def _hero_segments(text):
-    """{kanonischer Held: Textabschnitt vom Helden bis zum nächsten erkannten Helden}.
+    """(Vorsatz, {kanonischer Held: Textabschnitt vom Helden bis zum nächsten Helden}).
 
     Ein Abschnitt enthält also den Helden samt seiner Aspekte, in derselben Abgrenzung
     wie assign_hero_aspects.  Kommt ein Held mehrfach vor, zählt der erste Abschnitt.
+    Der Vorsatz ist der Text vor dem ersten Helden (z. B. "SCL 12-3 Game 1"), ""
+    wenn kein Held erkannt wurde.
     """
     text = text.strip()
     positions = sorted(remove_covered_matches(find_all_hero_positions(text.lower(), HEROES)))
@@ -194,22 +196,34 @@ def _hero_segments(text):
     for idx, (pos, hero) in enumerate(positions):
         end = positions[idx + 1][0] if idx + 1 < len(positions) else len(text)
         segments.setdefault(HERO_ALIASES.get(hero, hero), text[pos:end].strip())
-    return segments
+    prefix = text[:positions[0][0]].strip() if positions else ""
+    return prefix, segments
 
 def _own_hero_text(color, comment_hero_text):
-    """Heldentext des eigenen Players einer Mehrspielerpartie.
+    """Heldentext des eigenen Players einer Partie.
 
     WELCHE Helden mir gehören, sagt das color-Attribut — dort steht aber meist nur der
-    Name, ohne Aspekt; assign_hero_aspects fiele dann auf 'Precon' zurück.  Für jeden
-    eigenen Helden wird deshalb sein Abschnitt aus dem Heldenteil des Kommentars
-    übernommen (Aspekte inklusive).  Fehlt ein Held im Kommentar, bleibt sein Abschnitt
-    aus color; erkennt color gar keinen Helden, bleibt color unverändert.
+    Name, ohne Aspekt; assign_hero_aspects fiele dann auf 'Precon' zurück.  Die Aspekte
+    kommen deshalb aus dem Heldenteil des Kommentars:
+
+    - Nennt der Kommentar genau die Helden aus color (der Normalfall, auch bei jeder
+      Einzelpartie), bleibt er unverändert — mit Vorsatz und Reihenfolge, denn die
+      Spalte 'hero' wird im Tab "Alle Partien" angezeigt.
+    - Sonst werden die Abschnitte der eigenen Helden aus dem Kommentar übernommen
+      (Mitspieler fallen weg), hinter dem Vorsatz und in Kommentarreihenfolge.  Fehlt ein
+      eigener Held im Kommentar, wird sein Abschnitt aus color angehängt.
+
+    Erkennt color gar keinen Helden, bleibt color unverändert.
     """
-    own = _hero_segments(color)
+    _, own = _hero_segments(color)
     if not own:
         return color
-    in_comment = _hero_segments(comment_hero_text)
-    return " ".join(in_comment.get(hero, segment) for hero, segment in own.items())
+    prefix, in_comment = _hero_segments(comment_hero_text)
+    if set(own) == set(in_comment):
+        return comment_hero_text.strip()
+    kept  = [seg for hero, seg in in_comment.items() if hero in own]
+    kept += [seg for hero, seg in own.items() if hero not in in_comment]
+    return " ".join([prefix] + kept if prefix else kept)
 
 def match_scenario_and_modulars(scenario_text):
     """Erkennt Szenario und Modulars im Szenarioteil eines Kommentars.
@@ -355,21 +369,20 @@ def extract_play_data(play):
 
     hero, scenario, result = split_comment(comments)
 
-    # Bei Mehrspielerparten: nur den Helden von MY_USERID berücksichtigen.
-    # BGG listet jeden Mitspieler als <player>-Element; der gespielte Held
-    # steht im Attribut "color", seine Aspekte aber nur im Kommentar
-    # (siehe _own_hero_text).  Bei Einzelpartien — und wenn color leer ist —
-    # bleibt der aus dem Kommentar geparste Heldenteil unverändert.
+    # Welche Helden zählen, entscheidet das color-Attribut des eigenen Players
+    # (MY_USERID) — bei Einzel- wie bei Mehrspielerpartien; es wird sorgfältig
+    # gepflegt.  Mitspieler aus dem Kommentar fallen damit weg.  Die Aspekte
+    # stehen nur im Kommentar und kommen von dort (siehe _own_hero_text).
+    # Ohne eigenen Player oder mit leerem color bleibt der Heldenteil des
+    # Kommentars unverändert.
     players_el = play.find("players")
     if players_el is not None:
-        all_players = players_el.findall("player")
-        if len(all_players) > 1:
-            for p in all_players:
-                if p.attrib.get("userid") == MY_USERID:
-                    color = (p.attrib.get("color") or "").strip()
-                    if color:
-                        hero = _own_hero_text(color, hero)
-                    break
+        for p in players_el.findall("player"):
+            if p.attrib.get("userid") == MY_USERID:
+                color = (p.attrib.get("color") or "").strip()
+                if color:
+                    hero = _own_hero_text(color, hero)
+                break
 
     # Basisdaten
     data = {
