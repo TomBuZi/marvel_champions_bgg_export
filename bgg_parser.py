@@ -182,6 +182,35 @@ def assign_hero_aspects(hero_text):
                          "aspects": list(aspects), "leftover": leftover})
     return assigned
 
+def _hero_segments(text):
+    """{kanonischer Held: Textabschnitt vom Helden bis zum nächsten erkannten Helden}.
+
+    Ein Abschnitt enthält also den Helden samt seiner Aspekte, in derselben Abgrenzung
+    wie assign_hero_aspects.  Kommt ein Held mehrfach vor, zählt der erste Abschnitt.
+    """
+    text = text.strip()
+    positions = sorted(remove_covered_matches(find_all_hero_positions(text.lower(), HEROES)))
+    segments = {}
+    for idx, (pos, hero) in enumerate(positions):
+        end = positions[idx + 1][0] if idx + 1 < len(positions) else len(text)
+        segments.setdefault(HERO_ALIASES.get(hero, hero), text[pos:end].strip())
+    return segments
+
+def _own_hero_text(color, comment_hero_text):
+    """Heldentext des eigenen Players einer Mehrspielerpartie.
+
+    WELCHE Helden mir gehören, sagt das color-Attribut — dort steht aber meist nur der
+    Name, ohne Aspekt; assign_hero_aspects fiele dann auf 'Precon' zurück.  Für jeden
+    eigenen Helden wird deshalb sein Abschnitt aus dem Heldenteil des Kommentars
+    übernommen (Aspekte inklusive).  Fehlt ein Held im Kommentar, bleibt sein Abschnitt
+    aus color; erkennt color gar keinen Helden, bleibt color unverändert.
+    """
+    own = _hero_segments(color)
+    if not own:
+        return color
+    in_comment = _hero_segments(comment_hero_text)
+    return " ".join(in_comment.get(hero, segment) for hero, segment in own.items())
+
 def match_scenario_and_modulars(scenario_text):
     """Erkennt Szenario und Modulars im Szenarioteil eines Kommentars.
 
@@ -328,8 +357,9 @@ def extract_play_data(play):
 
     # Bei Mehrspielerparten: nur den Helden von MY_USERID berücksichtigen.
     # BGG listet jeden Mitspieler als <player>-Element; der gespielte Held
-    # steht im Attribut "color".  Bei Einzelpartien bleibt der aus dem
-    # Kommentar geparste Held unverändert.
+    # steht im Attribut "color", seine Aspekte aber nur im Kommentar
+    # (siehe _own_hero_text).  Bei Einzelpartien — und wenn color leer ist —
+    # bleibt der aus dem Kommentar geparste Heldenteil unverändert.
     players_el = play.find("players")
     if players_el is not None:
         all_players = players_el.findall("player")
@@ -338,7 +368,7 @@ def extract_play_data(play):
                 if p.attrib.get("userid") == MY_USERID:
                     color = (p.attrib.get("color") or "").strip()
                     if color:
-                        hero = color
+                        hero = _own_hero_text(color, hero)
                     break
 
     # Basisdaten

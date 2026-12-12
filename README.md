@@ -105,6 +105,7 @@ Play comments are expected in the format:
 - Find-all-positions algorithm handles multiple heroes per play and substring overlaps (e.g. She-Hulk / Hulk)
 - Alias mapping (`hero_aliases.json`) normalises bare names to canonical identities (e.g. `Spider-Man` → `Spider-Man * Peter Parker`)
 - Aspect matching considers every occurrence: `Hulk Aggression + Thor Aggression` assigns Aggression to both heroes. Repeating an aspect within one hero's text still counts it only once.
+- **Multiplayer plays** (more than one `<player>`): the statistics count only your own heroes (`MY_USERID`). Their **names** come from your player's `color` attribute, their **aspects** from the comment: for each own hero, `_own_hero_text` takes the comment section from that hero up to the next recognised hero (`Echo Protection Silk Protection` with `color="Echo"` → `Echo Protection`). `color` usually holds only the name, and on its own the aspect would fall back to `Precon`. If an own hero is missing from the comment, its `color` text is used; if `color` is empty or your player is missing, the whole hero part of the comment counts — teammates included. Solo plays always use the comment. The *Player-Abweichung* entries in `unrecognized_report.csv` are hints only and do not change any statistic.
 
 ### Modular matching
 
@@ -154,7 +155,7 @@ Module with the BGG fetch and all comment-parsing logic, shared by `BGG_Export.p
 | Function | Purpose |
 |---|---|
 | `fetch_page(username, game_id, page)` | One page (100 plays) of the XML API; retries on 202/429/5xx with exponential backoff |
-| `extract_play_data(play)` | Flat play record for the CSV export (own hero only in multiplayer plays) |
+| `extract_play_data(play)` | Flat play record for the CSV export (own hero only in multiplayer plays: name from `color`, aspects from the comment) |
 | `assign_hero_aspects(hero_text)` | Heroes in text order with their aspects and unrecognised aspect text |
 | `match_scenario_and_modulars(scenario_text)` | Scenario plus modulars in counting order (explicit → default → auto → `Standard` fallback) |
 | `classify_result(play)` | `win` / `loss` / `incomplete` |

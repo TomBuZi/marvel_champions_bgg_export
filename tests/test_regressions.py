@@ -162,6 +162,41 @@ def _play(comment, players=()):
         + (f'<players>{players_xml}</players>' if players else '') + '</play>')
 
 
+class ExtractPlayDataTests(unittest.TestCase):
+    def _hero(self, comment, players=()):
+        hero = bgg_parser.extract_play_data(_play(comment, players))['hero']
+        return [(e['canonical'], e['aspects']) for e in bgg_parser.assign_hero_aspects(hero)]
+
+    def test_multiplayer_keeps_own_aspects_from_comment(self):
+        # color nennt nur den Namen; früher wurde daraus 'Precon'
+        self.assertEqual(self._hero(
+            'Echo Protection Silk Protection vs Rhino - won',
+            [('0', 'Silk'), ('250203', 'Echo')]), [('Echo', ['Protection'])])
+        # Eigener Held steht hinten, Mitspieler davor
+        self.assertEqual(self._hero(
+            'Wonder Man Leadership Scarlet Witch Justice vs Dark Beast - won',
+            [('0', 'Wonder Man'), ('250203', 'Scarlet Witch')]), [('Scarlet Witch', ['Justice'])])
+        # Bloßer Name im Kommentar, kanonischer in color
+        self.assertEqual(self._hero(
+            'Black Panther Leadership Spider-Man Protection vs Rhino - won',
+            [('250203', "Black Panther * T'Challa"), ('0', 'Spider-Man')]),
+            [("Black Panther * T'Challa", ['Leadership'])])
+
+    def test_multiplayer_falls_back_to_color_and_solo_uses_comment(self):
+        # Eigener Held fehlt im Kommentar → color bleibt (Aspekt aus color)
+        self.assertEqual(self._hero(
+            'Silk Protection vs Rhino - won',
+            [('0', 'Silk'), ('250203', 'Echo Justice')]), [('Echo', ['Justice'])])
+        # Leeres color → ganzer Heldenteil des Kommentars
+        self.assertEqual(self._hero(
+            'Echo Protection Silk Justice vs Rhino - won',
+            [('0', 'Silk'), ('250203', '')]),
+            [('Echo', ['Protection']), ('Silk', ['Justice'])])
+        # Einzelpartie: Kommentar, color wird ignoriert
+        self.assertEqual(self._hero('Hulk Aggression vs Rhino - won', [('250203', 'Thor')]),
+                         [('Hulk', ['Aggression'])])
+
+
 class ParsePlayTests(unittest.TestCase):
     def test_multiplayer_marks_own_hero_and_adds_missing_teammates(self):
         parsed = bgg_parser.parse_play(_play(
