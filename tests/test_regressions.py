@@ -240,6 +240,12 @@ class ExtractPlayDataTests(unittest.TestCase):
                               [('0', 'Silk'), ('250203', 'Echo')]),
                          'SCL 1-1 Game 1 Echo Protection')
 
+    def test_counts_people_at_the_table(self):
+        def count(players):
+            return bgg_parser.extract_play_data(_play('Hulk & Thor vs Rhino - won', players))['players']
+        me, other = (bgg_parser.MY_USERID, 'Hulk'), ('999', 'Thor')
+        self.assertEqual([count([]), count([me]), count([me, other])], [1, 1, 2])
+
     def test_falls_back_to_comment_without_usable_color(self):
         # Eigener Held fehlt im Kommentar → color bleibt (Aspekt aus color)
         self.assertEqual(self._hero(

@@ -42,6 +42,7 @@ print("Alle Visualisierungen gebaut.")
 # --- Plotly HTML-Fragmente rendern ---
 div1d = fig1d.to_html(full_html=False, include_plotlyjs='cdn', config=PLOTLY_CONFIG)
 div1m = fig1m.to_html(full_html=False, include_plotlyjs=False,  config=PLOTLY_CONFIG)
+totals_html = Visualize.build_totals_html()
 div5  = fig5.to_html (full_html=False, include_plotlyjs=False,
                       div_id=Visualize5.PLOT_DIV_ID, config=Visualize5.TIMELINE_CONFIG)
 
@@ -144,6 +145,19 @@ html = f"""<!DOCTYPE html>
 
     /* ── Desktop-Plotly vs. Mobile-Plotly ── */
     .mobile-vis {{ display: none; }}
+
+    /* ── Kennzahlen-Kacheln über dem Dashboard ── */
+    .tiles {{ display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 12px; }}
+    .tile {{
+      flex: 1 1 100px; max-width: 200px; padding: 10px 14px;
+      background: white; border: 1px solid #ddd; border-radius: 6px;
+    }}
+    .tile-label {{ font-size: 12px; color: #555; }}
+    .tile-value {{ font-size: 26px; font-weight: bold; color: #16213e; line-height: 1.3; }}
+    .tile-note  {{ font-size: 12px; color: #555; min-height: 1.2em; }}
+    .tile-total {{ background: #16213e; border-color: #16213e; }}
+    .tile-total .tile-label, .tile-total .tile-value {{ color: white; }}
+    @media (max-width: 768px) {{ .tile-total {{ flex-basis: 100%; max-width: none; }} }}
 
     /* ── Sticky HTML-Tabellen ── */
     .sticky-table-wrap {{
@@ -283,6 +297,7 @@ html = f"""<!DOCTYPE html>
 
   <!-- Tab 0: Dashboard -->
   <div class="tab-content" id="tab-dashboard">
+    {totals_html}
     <div class="desktop-vis">{div1d}</div>
     <div class="mobile-vis">{div1m}</div>
   </div>

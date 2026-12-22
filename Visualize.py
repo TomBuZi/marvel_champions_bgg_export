@@ -18,6 +18,25 @@ ASPECT_COLORS = {
 MARVEL_RED = '#E62429'
 
 
+PLAYER_LABELS = {1: 'Solo', 2: 'Zu zweit', 3: 'Zu dritt', 4: 'Zu viert'}
+
+
+def build_totals_html():
+    """Kachelzeile über den Diagrammen: Partien gesamt und nach Anzahl der Personen am Tisch."""
+    counts = pd.read_csv('marvel_champions_plays.csv', sep=';')['players'].value_counts().sort_index()
+    total  = int(counts.sum())
+
+    def tile(label, count, note='', cls=''):
+        return (f'<div class="tile{cls}"><div class="tile-label">{label}</div>'
+                f'<div class="tile-value">{count}</div><div class="tile-note">{note}</div></div>')
+
+    tiles = [tile('Partien gesamt', total, cls=' tile-total')]
+    for players, count in counts.items():
+        share = f'{100 * count / total:.1f}'.replace('.', ',')
+        tiles.append(tile(PLAYER_LABELS.get(players, f'Zu {players}t'), int(count), f'{share}&nbsp;%'))
+    return f'<div class="tiles">{"".join(tiles)}</div>'
+
+
 def build(mobile=False):
     # --- Daten laden ---
     df_heroes      = pd.read_csv('heroes_total.csv', sep=';')

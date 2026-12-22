@@ -170,6 +170,8 @@ Module with the BGG fetch and all comment-parsing logic, shared by `BGG_Export.p
 
 ## Visualize.py — Dashboard
 
+On the combined page a row of tiles above the charts shows the total number of plays and the split by people at the table (solo, two, three, four …), built by `build_totals_html()` from the `players` column of `marvel_champions_plays.csv`. That column counts the players logged on BGG including yourself, so solo plays with two heroes count as solo.
+
 Six-chart Plotly dashboard in a 3×2 grid:
 
 1. **Top 10 Most Played Heroes** — horizontal bar chart

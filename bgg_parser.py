@@ -396,7 +396,9 @@ def extract_play_data(play):
         "comments": comments,
         "hero": hero,
         "scenario": scenario,
-        "result": result
+        "result": result,
+        # Personen am Tisch einschließlich mir; ohne <players>-Block gilt die Partie als solo
+        "players": max(1, len(play.findall("players/player"))),
     }
 
     # Dynamische Scenario-Felder
