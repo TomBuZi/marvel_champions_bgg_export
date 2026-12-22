@@ -97,7 +97,12 @@ def build_table_html():
     values_js    = json.dumps(values)
     labels_js    = json.dumps(labels)
 
-    return f"""<div class="sticky-table-wrap">
+    return f"""<div style="padding:8px;font-size:12px;color:#555">
+  Zahl = Partien, in Klammern [Siege/Niederlagen/Unvollst&auml;ndig]:
+  <b>2[2]</b> alle gewonnen &middot; <b>3[2/1]</b> 2 Siege, 1 Niederlage &middot;
+  <b>3[1/1/1]</b> zus&auml;tzlich 1 unvollst&auml;ndig
+</div>
+<div class="sticky-table-wrap" style="max-height:calc(100vh - 130px)">
   <table class="sticky-table" id="viz3-crosstable"></table>
 </div>
 <script>

@@ -186,7 +186,7 @@ html = f"""<!DOCTYPE html>
 
     /* ── Build-Timestamp ── */
     .build-info {{
-      color: #666;
+      color: #b4bccb;
       font-size: 10px;
       font-weight: normal;
       white-space: nowrap;

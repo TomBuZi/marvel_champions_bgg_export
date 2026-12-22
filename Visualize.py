@@ -164,6 +164,18 @@ def build(mobile=False):
         ), row=r_asp_bar, col=c_asp_bar)
     fig.update_layout(barmode='stack')
 
+    # Farblegende als Untertitel statt als Plotly-Legende: die würde den Rand verändern
+    # und auch die Einträge der Kreisdiagramme aufnehmen.
+    entries = [f'<span style="color:{ASPECT_COLORS.get(a, "#333333")}">■</span> {a}'
+               for a in pivot.columns]
+    per_line = 4 if mobile else len(entries)
+    legend = '<br>'.join('   '.join(entries[i:i + per_line])
+                         for i in range(0, len(entries), per_line))
+    fig.update_annotations(
+        selector=dict(text='Aspekt-Präferenz der Top 5 Helden'),
+        text=f'Aspekt-Präferenz der Top 5 Helden<br><span style="font-size:11px">{legend}</span>',
+    )
+
     # 6. Spielaktivität über die Zeit (umschaltbar: Monatlich / Jährlich / Wöchentlich)
     df_plays['date'] = pd.to_datetime(df_plays['date'], errors='coerce')
 

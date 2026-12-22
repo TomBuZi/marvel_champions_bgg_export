@@ -176,7 +176,7 @@ Six-chart Plotly dashboard in a 3×2 grid:
 2. **Aspect Distribution** — donut chart with aspect colours
 3. **Top 10 Most Played Scenarios** — horizontal bar chart
 4. **Win Rate** — three-way pie (Won / Lost / Ohne Ergebnis)
-5. **Aspect Preference — Top 5 Heroes** — stacked bar chart
+5. **Aspect Preference — Top 5 Heroes** — stacked bar chart with the aspect colour key below its title
 6. **Play Activity Over Time** — switchable time granularity (Monthly / Yearly / Weekly) via buttons; each view includes a Savitzky-Golay trend curve
 
 Output: `dashboard.html`
@@ -200,7 +200,7 @@ Output: `hero_aspect_matrix.html`
 
 Toggle between two views via buttons:
 
-**Kreuztabelle** — Heatmap of heroes (rows) × scenarios (columns). Scenarios appear in `scenarios.json` order; heroes alphabetically. Colour scale: YlOrRd.
+**Kreuztabelle** — Heatmap of heroes (rows) × scenarios (columns). Scenarios appear in `scenarios.json` order; heroes alphabetically. Colour scale: YlOrRd. On the combined page a line above the table explains the cell format: plays, then `[wins/losses/incomplete]` in brackets; `[n]` alone means every play was won.
 
 The matrix is **complete**: every hero from `heroes.json` (dual identities folded via `hero_aliases.json`) and every scenario from `scenarios.json` is shown, including those with no plays at all — an empty row or column makes visible what is still unplayed. Both axes are the union of config and data, so a name that appears only in the CSVs is never dropped. Cells with 0 stay blank.
 
