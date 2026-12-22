@@ -150,12 +150,16 @@ def build(mobile=False):
     pivot  = pivot.sort_values('_total', ascending=False).drop(columns='_total')
 
     for aspect in pivot.columns:
+        heroes, counts = list(pivot.index), pivot[aspect].tolist()
+        # Mobil waagerecht: senkrecht stehende Heldennamen ragen sonst ins nächste Diagramm
         fig.add_trace(go.Bar(
             name=aspect,
-            x=list(pivot.index),
-            y=pivot[aspect].tolist(),
+            x=counts if mobile else heroes,
+            y=heroes if mobile else counts,
+            orientation='h' if mobile else 'v',
             marker_color=ASPECT_COLORS.get(aspect, '#333333'),
-            hovertemplate=f'<b>%{{x}}</b> – {aspect}: %{{y}}<extra></extra>',
+            hovertemplate=(f'<b>%{{y}}</b> – {aspect}: %{{x}}<extra></extra>' if mobile else
+                           f'<b>%{{x}}</b> – {aspect}: %{{y}}<extra></extra>'),
             showlegend=False,
         ), row=r_asp_bar, col=c_asp_bar)
     fig.update_layout(barmode='stack')
@@ -264,7 +268,11 @@ def build(mobile=False):
         return v
 
     if mobile:
-        btn_x, btn_y = 0.01, 0.135
+        # Platz für die Buttons zwischen Diagrammtitel und Plotfläche schaffen
+        time_axis = next(fig.select_yaxes(row=r_time, col=c_time))
+        y0, y1 = time_axis.domain
+        time_axis.domain = [y0, y1 - 0.025]
+        btn_x, btn_y = 0, y1
         btn_anchor = 'left'
     else:
         btn_x, btn_y = 0.565, 0.255
@@ -301,6 +309,22 @@ def build(mobile=False):
             font=dict(size=11),
         )],
     )
+
+    if mobile:
+        # autoexpand=False: Plotly reserviert für updatemenus sonst einen rechten Rand in
+        # Menübreite (314 von 390 px), übrig blieben 64 px Plotbreite. Der Platz für die
+        # Heldennamen kommt stattdessen aus der verkürzten x-Domain der Balkendiagramme.
+        fig.update_layout(
+            title_font_size=15,
+            margin=dict(l=34, r=14, t=90, b=50, autoexpand=False),
+        )
+        for r in (r_heroes, r_scen, r_asp_bar):
+            fig.update_xaxes(domain=[0.42, 1], row=r, col=1)
+            fig.update_yaxes(tickfont=dict(size=11), row=r, col=1)
+        fig.update_yaxes(autorange='reversed', row=r_asp_bar, col=c_asp_bar)
+        fig.update_annotations(font_size=14, x=0.5)
+        # Beschriftung in den Ringen halten, außen würde sie am Rand abgeschnitten
+        fig.update_traces(textposition='inside', selector=dict(type='pie'))
 
     return fig
 

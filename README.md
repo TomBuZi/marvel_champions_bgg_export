@@ -358,7 +358,7 @@ The wheel/click handlers live in `zoom_js()` (module-level `_ZOOM_JS`), so `Visu
 
 *Optional gap compression* — `GAP_COMPRESS_DAYS` (default `0` = off). When set to e.g. `60`, `_gap_rangebreaks()` removes play-free stretches from the axis via `xaxis.rangebreaks`, which shrinks the axis from ~2150 to ~790 days and roughly triples the pixels per day. The gaps are computed from the **merged union** of all attempt intervals, so no bar and no marker can fall into a removed window. Trade-off: axis distances are no longer proportional to real time and the year ticks become unevenly spaced.
 
-**Zusammenfassung (summary) view** — mobile-friendly HTML table grouped by campaign, with per-attempt rows showing heroes, date range, play count, inline scenario icons, and status. This is the **default** view of the Kampagnen tab; the timeline is opt-in via the switch.
+**Zusammenfassung (summary) view** — mobile-friendly HTML table grouped by campaign, with per-attempt rows showing heroes, date range, play count, inline scenario icons, and status. Running campaigns are listed first in a separate block, most recently played on top, and appear again under their own campaign. Each table scrolls horizontally on its own, so the page and its header stay put on phones. This is the **default** view of the Kampagnen tab; the timeline is opt-in via the switch.
 
 Output: `campaigns_timeline.html`
 
@@ -366,7 +366,7 @@ Output: `campaigns_timeline.html`
 
 ## Visualize6.py — Sortable Plays Table
 
-Full chronological list of all individual plays. Columns: Datum, Held(en), Szenario, Ergebnis. Click any column header to sort ascending/descending. Plays marked as "not in stats" (`nowinstats=1`) are visually dimmed. The result column is colour-coded: green for wins, red for losses.
+Full chronological list of all individual plays. Columns: Datum, Held(en), Szenario, Ergebnis. Click any column header to sort ascending/descending. A search field (all words must match, across date, heroes, scenario/modulars and result text) and a result filter (wins, losses, no result) narrow the list. Plays marked as "not in stats" (`nowinstats=1`) are visually dimmed. The result column is colour-coded: green for wins, red for losses; any comment noted after the result is shown as a small wrapping note, so it does not widen the column.
 
 Output: `plays_table.html`
 
@@ -387,6 +387,8 @@ Run the offline regression tests with `python -m unittest discover -s tests -v`.
 Builds all six visualizations and assembles them into a single HTML file with a sticky tab bar. Plotly JS is loaded once from CDN. Tabs: Dashboard, Helden × Aspekte, Helden × Szenarien, Szenarien × Modulars, Kampagnen, Alle Partien.
 
 Only the Dashboard and Kampagnen tabs embed Plotly figures (`build()`); the cross-table tabs use the sortable HTML tables (`build_table_html()`). The `build()` heatmaps in `Visualize2/3/4.py` are therefore only rendered when those scripts are run standalone.
+
+From 1000 px width the tabs sit directly in the header bar; below that they collapse into the burger menu, which opens as an overlay.
 
 The header shows the build timestamp ("Stand: DD.MM.YYYY HH:MM").
 

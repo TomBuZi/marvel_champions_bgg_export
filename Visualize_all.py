@@ -106,7 +106,11 @@ html = f"""<!DOCTYPE html>
     .burger-btn:hover {{ color: #e62429; }}
 
     /* ── Dropdown-Navigationsmenü ── */
-    .nav-menu {{ display: none; border-top: 1px solid #334; }}
+    .nav-menu {{
+      display: none; border-top: 1px solid #334; background: #16213e;
+      position: absolute; top: 100%; left: 0; right: 0;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.35);
+    }}
     .nav-menu.open {{ display: block; }}
     .nav-menu button {{
       display: block; width: 100%;
@@ -176,6 +180,7 @@ html = f"""<!DOCTYPE html>
     .tbl-col, .tbl-row {{ cursor: pointer; user-select: none; }}
     .tbl-col:hover {{ background: #1e3060 !important; }}
     .tbl-row:hover {{ background: #1e3060 !important; }}
+    .tbl-static, .tbl-static:hover {{ cursor: default; background: #16213e !important; }}
     .tbl-sort-active {{ background: #9b1d20 !important; }}
     .tbl-sort-active:hover {{ background: #b52428 !important; }}
 
@@ -246,19 +251,34 @@ html = f"""<!DOCTYPE html>
       .mobile-vis   {{ display: block; }}
       .mobile-switch {{ display: flex; }}
     }}
+
+    /* ── Desktop: Tabs direkt in der Kopfleiste statt im Burger-Menü ── */
+    @media (min-width: 1000px) {{
+      .burger-btn, .active-label {{ display: none; }}
+      .tab-bar .title {{ flex: 0 0 auto; margin-right: 16px; }}
+      .nav-menu, .nav-menu.open {{
+        display: flex; flex: 1; align-self: stretch;
+        position: static; box-shadow: none; border-top: none;
+      }}
+      .nav-menu button {{
+        width: auto; padding: 3px 12px 0; font-size: 13px; white-space: nowrap;
+        border-bottom: 3px solid transparent;
+      }}
+      .nav-menu button.active {{ color: #ffffff; border-bottom-color: #e62429; }}
+    }}
   </style>
 </head>
 <body>
   <div class="header">
     <div class="tab-bar">
       <span class="title">Marvel Champions<br><span class="build-info">Stand: {BUILD_TIMESTAMP}</span></span>
+      <nav class="nav-menu" id="nav-menu">
+    {nav_buttons}
+      </nav>
       <span class="active-label" id="active-label"></span>
       <button class="update-btn" id="update-btn" onclick="ghUpdate()" title="Daten &amp; Visualisierung aktualisieren">&#x27F3;</button>
       <button class="burger-btn" id="burger-btn" onclick="toggleMenu()" aria-label="Navigation">&#9776;</button>
     </div>
-    <nav class="nav-menu" id="nav-menu">
-    {nav_buttons}
-    </nav>
   </div>
 
   <!-- Tab 0: Dashboard -->

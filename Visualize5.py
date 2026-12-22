@@ -745,15 +745,8 @@ def build_summary_html():
     df["_camp_ord"] = df["campaign"].map(camp_order).fillna(999)
     df = df.sort_values(["_camp_ord", "start_date"]).reset_index(drop=True)
 
-    rows_html = []
-    for camp in df["campaign"].drop_duplicates().tolist():
-        sub = df[df["campaign"] == camp]
-        total       = len(sub)
-        completed   = int((sub["status"] == "completed").sum())
-        in_progress = int((sub["status"] == "in_progress").sum())
-        lost        = int((sub["status"] == "lost").sum())
-        abandoned   = int((sub["status"] == "abandoned").sum())
-
+    def _attempt_table(sub, with_campaign=False):
+        """Tabelle der Versuche; scrollt bei Bedarf in sich, damit die Seite stehen bleibt."""
         attempt_rows = []
         for _, row in sub.iterrows():
             color = STATUS_COLORS.get(row["status"], "#999")
@@ -773,6 +766,7 @@ def build_summary_html():
             diff_val = row.get("difficulty", "Standard") if hasattr(row, "get") else getattr(row, "difficulty", "Standard")
             attempt_rows.append(
                 f"<tr>"
+                + (f"<td>{row['campaign']}</td>" if with_campaign else "") +
                 f"<td>{row['heroes']}</td>"
                 f"<td style='text-align:center'>{diff_val}</td>"
                 f"<td>{date_range}</td>"
@@ -781,6 +775,35 @@ def build_summary_html():
                 f"<td style='color:{color};font-weight:bold'>{label}</td>"
                 f"</tr>"
             )
+        camp_head = "<th>Kampagne</th>" if with_campaign else ""
+        return (
+            f"<div style='overflow-x:auto;margin:4px 8px 12px 8px'>"
+            f"<table class='sticky-table' style='font-size:12px'>"
+            f"<thead><tr>{camp_head}"
+            f"<th>Helden</th><th>Schwierigkeit</th><th>Zeitraum</th><th>Partien</th><th>Szenarien</th><th>Status</th>"
+            f"</tr></thead>"
+            f"<tbody>{''.join(attempt_rows)}</tbody>"
+            f"</table></div>"
+        )
+
+    rows_html = []
+
+    # Laufende Kampagnen zuerst, zuletzt gespielte oben; unten stehen sie zusätzlich
+    # bei ihrer Kampagne, damit die Zählung dort vollständig bleibt.
+    running = df[df["status"] == "in_progress"].sort_values("end_date", ascending=False)
+    if not running.empty:
+        rows_html.append(
+            "<h3 style='margin:16px 8px 6px 8px;color:#16213e'>Laufende Kampagnen</h3>"
+            + _attempt_table(running, with_campaign=True)
+        )
+
+    for camp in df["campaign"].drop_duplicates().tolist():
+        sub = df[df["campaign"] == camp]
+        total       = len(sub)
+        completed   = int((sub["status"] == "completed").sum())
+        in_progress = int((sub["status"] == "in_progress").sum())
+        lost        = int((sub["status"] == "lost").sum())
+        abandoned   = int((sub["status"] == "abandoned").sum())
 
         # Stats-Zeile: nur anzeigen was > 0 ist
         stats_parts = [f"<span style='color:{STATUS_COLORS['completed']}'>{completed} abgeschlossen</span>"]
@@ -796,12 +819,7 @@ def build_summary_html():
             f"<div style='padding:0 8px 4px 8px;font-size:12px;color:#666'>"
             f"{total} Versuch(e) &mdash; " + ", ".join(stats_parts) +
             f"</div>"
-            f"<table class='sticky-table' style='margin:4px 8px 12px 8px;font-size:12px'>"
-            f"<thead><tr>"
-            f"<th>Helden</th><th>Schwierigkeit</th><th>Zeitraum</th><th>Partien</th><th>Szenarien</th><th>Status</th>"
-            f"</tr></thead>"
-            f"<tbody>{''.join(attempt_rows)}</tbody>"
-            f"</table>"
+            + _attempt_table(sub)
         )
 
     return "<div style='padding:8px 4px'>" + "".join(rows_html) + "</div>"

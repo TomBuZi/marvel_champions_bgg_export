@@ -29,12 +29,41 @@ def build_table_html():
     data_json = json.dumps(rows, ensure_ascii=False).replace('</script>', r'<\/script>')
 
     return f"""
+<style>
+  .plays-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }}
+  .plays-bar input, .plays-bar select {{
+    padding: 7px 10px; border: 1px solid #bbb; border-radius: 4px;
+    background: white; color: #222; font: inherit; font-size: 14px;
+  }}
+  .plays-bar input {{ flex: 1 1 200px; max-width: 360px; min-width: 0; }}
+  .plays-info {{ font-size: 12px; color: #555; }}
+  .plays-dim {{ opacity: 0.5; font-style: italic; }}
+  /* Umbrechen statt abschneiden: lange Kommentare sollen keine Spalte aufblähen */
+  #plays-table {{ min-width: 0; }}
+  #plays-table td {{ white-space: normal; text-align: left; max-width: 380px; }}
+  #plays-table td.plays-date {{ white-space: nowrap; }}
+  .plays-note {{ color: #666; font-size: 11px; overflow-wrap: anywhere; }}
+  .plays-empty {{ color: #555; padding: 20px !important; }}
+  @media (max-width: 768px) {{
+    .plays-bar input, .plays-bar select {{ font-size: 16px; }}  /* sonst zoomt iOS beim Fokus */
+    #plays-table {{ width: 100%; }}
+    #plays-table th, #plays-table td {{ padding: 5px 6px; }}
+  }}
+</style>
 <div style="padding:8px">
-  <div style="margin-bottom:8px;font-size:12px;color:#666">
-    {total} Partien &mdash; sortierbar per Klick auf Spalten&uuml;berschrift
-    &nbsp;&nbsp;<span style="opacity:0.5;font-style:italic">&#9679; = nicht in Statistik</span>
+  <div class="plays-bar">
+    <input type="search" id="plays-search" placeholder="Held, Szenario, Modular, Datum &hellip;"
+           aria-label="Partien durchsuchen">
+    <select id="plays-filter" aria-label="Nach Ergebnis filtern">
+      <option value="">Alle Ergebnisse</option>
+      <option value="win">Siege</option>
+      <option value="loss">Niederlagen</option>
+      <option value="other">Ohne Ergebnis</option>
+    </select>
+    <span class="plays-info"><span id="plays-count" aria-live="polite">{total} Partien</span>
+      &middot; <span class="plays-dim">blass = nicht in Statistik</span></span>
   </div>
-  <div class="sticky-table-wrap" style="max-height:calc(100vh - 130px)">
+  <div class="sticky-table-wrap" style="max-height:calc(100vh - 150px)">
     <table class="sticky-table" id="plays-table">
       <thead>
         <tr>
@@ -72,8 +101,30 @@ def build_table_html():
     renderPlays();
   }};
 
+  // Ergebnis und dahinter notierten Kommentar trennen ("won Campaign 3/5 ...")
+  PLAYS_DATA.forEach(function(p) {{
+    var m = /^\\s*(won|win|lost|incomplete)\\b[\\s:,-]*([\\s\\S]*)$/i.exec(p.result || '');
+    p.word = m ? m[1].toLowerCase() : '';
+    if (p.word === 'win') p.word = 'won';
+    p.note = (m ? m[2] : (p.result || '')).trim();
+    p.kind = p.word === 'won' ? 'win' : p.word === 'lost' ? 'loss' : 'other';
+    p.text = [p.date, p.hero, p.scenario, p.result].join(' ').toLowerCase();
+  }});
+
+  function filteredPlays() {{
+    var words = document.getElementById('plays-search').value.toLowerCase().split(/\\s+/).filter(Boolean);
+    var kind  = document.getElementById('plays-filter').value;
+    return PLAYS_DATA.filter(function(p) {{
+      return (!kind || p.kind === kind)
+          && words.every(function(w) {{ return p.text.indexOf(w) >= 0; }});
+    }});
+  }}
+
   function renderPlays() {{
-    var sorted = PLAYS_DATA.slice().sort(function(a, b) {{
+    var shown = filteredPlays();
+    document.getElementById('plays-count').textContent =
+      (shown.length === PLAYS_DATA.length ? '' : shown.length + ' von ') + PLAYS_DATA.length + ' Partien';
+    var sorted = shown.sort(function(a, b) {{
       var va = (a[_sortCol] || '').toLowerCase();
       var vb = (b[_sortCol] || '').toLowerCase();
       if (va < vb) return _sortAsc ? -1 : 1;
@@ -90,32 +141,27 @@ def build_table_html():
     if (!tbody) return;
     var html = '';
     sorted.forEach(function(row) {{
-      var rowStyle = row.nowinstats ? 'opacity:0.5;font-style:italic' : '';
-
-      var rl = (row.result || '').toLowerCase();
-      var resultHtml = escHtml(row.result || '');
-      if (rl.indexOf('won') === 0) {{
+      var resultHtml = escHtml(row.word);
+      if (row.kind === 'win') {{
         resultHtml = '<span style="color:#2e7d32">' + resultHtml + '</span>';
-      }} else if (rl.indexOf('lost') === 0) {{
+      }} else if (row.kind === 'loss') {{
         resultHtml = '<span style="color:#c62828">' + resultHtml + '</span>';
+      }}
+      if (row.note) {{
+        resultHtml += ' <span class="plays-note">' + escHtml(row.note) + '</span>';
       }}
       if (row.incomplete) {{
         resultHtml = '<span style="color:#e65100" title="Unvollst\u00e4ndig">[unvollst.] </span>' + resultHtml;
       }}
 
-      var scenFull = escHtml(row.scenario || '');
-      var scenDisplay = scenFull.length > 55
-        ? '<span title="' + scenFull + '">' + scenFull.substring(0, 52) + '&hellip;</span>'
-        : scenFull;
-
-      html += '<tr style="' + rowStyle + '">'
-            + '<td style="white-space:nowrap">' + escHtml(row.date) + '</td>'
+      html += '<tr' + (row.nowinstats ? ' class="plays-dim"' : '') + '>'
+            + '<td class="plays-date">' + escHtml(row.date) + '</td>'
             + '<td>' + escHtml(row.hero) + '</td>'
-            + '<td>' + scenDisplay + '</td>'
+            + '<td>' + escHtml(row.scenario) + '</td>'
             + '<td>' + resultHtml + '</td>'
             + '</tr>';
     }});
-    tbody.innerHTML = html;
+    tbody.innerHTML = html || '<tr><td colspan="4" class="plays-empty">Keine Partie passt zu dieser Suche.</td></tr>';
   }}
 
   function escHtml(s) {{
@@ -125,6 +171,9 @@ def build_table_html():
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }}
+
+  document.getElementById('plays-search').addEventListener('input', renderPlays);
+  document.getElementById('plays-filter').addEventListener('change', renderPlays);
 
   // Erst rendern wenn DOM bereit ist
   if (document.readyState === 'loading') {{

@@ -302,7 +302,7 @@ def build_table_html():
     var tbody = document.getElementById("aspect-tbody");
     var html = "";
     sorted.forEach(function(row) {{
-      html += "<tr><td class=\\"tbl-row\\">" + escHtml(row.hero) + "</td>";
+      html += "<tr><th class=\\"tbl-row tbl-static\\">" + escHtml(row.hero) + "</th>";
       COLS.forEach(function(col) {{
         var val    = row[col] || 0;
         var bg     = cellBg(col, val);
