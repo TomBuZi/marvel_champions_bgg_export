@@ -310,10 +310,10 @@ html = f"""<!DOCTYPE html>
     </div>
     <div class="viz-plotly" id="viz5-plotly">
       <div class="viz-hint">
-        Zuletzt gespielte Versuche oben &middot;
+        <span id="viz5-controls"></span>
         <b>Ziehen</b>: Zeitachse verschieben &middot;
         <b>Strg</b> oder <b>Shift</b> + Mausrad: Zeitachse spreizen bzw. stauchen &middot;
-        Klick auf die Beschriftung links: zum Versuch springen &middot;
+        Klick auf die Beschriftung links: zum Versuch springen und Zeile markieren, nochmal klicken: Markierung aufheben &middot;
         Klick auf einen Balken: auf den Versuch zoomen &middot;
         Doppelklick: ganze Historie
       </div>

@@ -285,7 +285,9 @@ Two things this must not be confused with:
 - It is a pure **output** sort. The two `plays_list.sort()` calls that feed the segmentation state machine must keep their current keys. The sequential one is stable, so within a `(date, scenario_index)` group BGG's descending-id order survives — which makes a won scenario come *first*, advance `current_idx` and let the repeats fall into `if scen_idx < current_idx: continue`. Sorting ascending there would append those repeats instead and inflate `play_count`.
 - The resulting **order in the CSV field is meaningful**: `Visualize5._spread_same_day()` fans same-day plays out in exactly that order, so `_parse_played()` must not re-sort. That is also why the field stays three-part — a fourth field (the play id) would be pulled silently into `result` by its `split("::", 2)`.
 
-**Timeline view** — horizontal bars (one per attempt), coloured by status, sorted by **last play, newest on top**. The initial view only covers the last 12 months, so sorting by campaign left most of the upper rows empty; the grouping by campaign lives in the summary view. Scatter markers show individual scenario plays: ✓ win, ✗ loss, ○ incomplete.
+**Timeline view** — horizontal bars (one per attempt), coloured by status, sorted by **last play, newest on top** by default; a *Sortierung* select switches to campaign, hero or status. The initial view only covers the last 12 months, so sorting by campaign leaves most of the upper rows empty there, which is why it is not the default.
+
+*Sorting and row highlight* — `_sort_orders()` ships the row orders in `layout.meta.sorts`; each attempt keeps a fixed id (its `y_pos` in the default order) and `sortRows()` in `zoom_js()` remaps trace `y`, tick labels and status bands from the untouched initial data. It must use `Plotly.react`: a `restyle`/`update` of `y` makes Plotly re-guess the axis type, and since the bars' `x` values are durations the date axis silently becomes linear. It relies on `layout.shapes` holding n zebra stripes followed by n label bands. The highlighted attempt is stored by id, so it survives sorting, zooming and panning. Its shapes and labels go into the **same** `relayout` call as the range change (`extra` in `setRange()`). Scatter markers show individual scenario plays: ✓ win, ✗ loss, ○ incomplete.
 
 *Status colour in the label column* — each row's label sits on a band in its status colour (`STATUS_BG_COLORS`), so the outcome of an attempt is readable without following its bar across the axis. Three details make this work:
 
@@ -303,7 +305,7 @@ The row-label click still derives its row from `yaxis.p2d()` rather than the lab
 
 The offset lives in **data coordinates** and is therefore only visible when zoomed in — at 1660 px window width and 30-day zoom (43.5 px/day) two plays are 21.8 px apart and five are 8.7 px apart, while at the 12-month default view (3.6 px/day) they collapse again. That is deliberate: a pixel-constant offset would have to be recomputed on every relayout, and spreading any wider than one day would misplace plays onto neighbouring dates. This is also why `MIN_ZOOM_DAYS` matters twice over — zooming deeper than day ticks would make this pure display offset look like a real time of day.
 
-The bar runs to `end_date + 1 day` so it covers the **whole** last day; otherwise that day's spread markers stick out to the right of it. That also replaces the old `if end == start` minimum-width special case. The bar's `customdata` keeps the **real** start/end dates — it drives the click-zoom and the label-click (`rowSpans()` in `zoom_js`).
+The bar runs to `end_date + 1 day` so it covers the **whole** last day; otherwise that day's spread markers stick out to the right of it. That also replaces the old `if end == start` minimum-width special case. The bar's `customdata` keeps the **real** start/end dates — it drives the click-zoom and the label-click (`spans` in `zoom_js`).
 
 *Geometry* — the canvas is **as wide as the window**. `fitWidth()` sets `layout.width` to the container's `clientWidth` on first reveal and on every window resize (floor: `MIN_CANVAS_W` = 900 px, below which `#viz5-scroll` scrolls again); `DEFAULT_CANVAS_W` is only the pre-measurement fallback and the width of the standalone file. That keeps the hero column permanently visible and removes the horizontal scrollbar — with a canvas wider than the window, scrolling drags the row labels out of view too, since they are part of the same SVG. The height is derived exactly from the row count: `MARGIN_TOP + MARGIN_BOTTOM + ROW_PITCH * n` (22 px per attempt → 1014 px for 40 attempts).
 
@@ -322,8 +324,8 @@ The **initial** range is the last `INITIAL_MONTHS` (12) months, not the whole hi
 | **Strg/Shift + mouse wheel** | stretch/compress the time axis; the instant under the cursor keeps its pixel position |
 | plain mouse wheel | scrolls the page (deliberately *not* captured) |
 | drag | pan the time axis horizontally |
-| click on the label column | jump to that attempt, **keeping** the current zoom level |
-| click on a bar or a scenario marker | zoom in on that attempt |
+| click on the label column | jump to that attempt, **keeping** the current zoom level, and highlight its row; clicking the highlighted label again only removes the highlight |
+| click on a bar or a scenario marker | zoom in on that attempt and highlight its row |
 | double click | show the whole history |
 
 `moveByPixels()` still scrolls `#viz5-scroll` first and only passes the unused remainder on to the date range, and `scrollInto()` centres a clicked attempt in the window. Both are no-ops while the canvas fits the window; they only matter below `MIN_CANVAS_W`. Keep them: with a canvas wider than the window, moving *only* the range is silently dead whenever the range is already full.

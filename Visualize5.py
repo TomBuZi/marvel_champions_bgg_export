@@ -158,10 +158,12 @@ _ZOOM_JS = """
   function scroller()  { return document.getElementById('viz5-scroll') || gd.parentElement || gd; }
   function dragBox()   { var d = gd.querySelector('.nsewdrag'); return d && d.getBoundingClientRect(); }
   function curWidth()  { return (gd.layout && gd.layout.width) || gd._fullLayout.width; }
-  function setRange(lo, span) {
+  // extra: weitere Layout-Aenderungen fuer DENSELBEN relayout-Aufruf (zwei direkt
+  // aufeinanderfolgende Aufrufe ueberholen sich, der zweite ginge verloren)
+  function setRange(lo, span, extra) {
     if (lo < FULL[0]) lo = FULL[0];
     if (lo + span > FULL[1]) lo = FULL[1] - span;
-    return Plotly.relayout(gd, {'xaxis.range': [fmt(lo), fmt(lo + span)]});
+    return Plotly.relayout(gd, Object.assign({'xaxis.range': [fmt(lo), fmt(lo + span)]}, extra));
   }
 
   // Die Ansicht bewegt sich auf ZWEI Wegen, und beide sind noetig:
@@ -203,15 +205,15 @@ _ZOOM_JS = """
     setRange(anchor - frac * span, span);
   }
 
-  function zoomToSpan(t0, t1) {              // Klick auf Balken/Marker: Versuch heranzoomen
+  function zoomToSpan(t0, t1, extra) {              // Klick auf Balken/Marker: Versuch heranzoomen
     var span = Math.min(Math.max(t1 - t0, MIN_SPAN), FULL[1] - FULL[0]);
-    return setRange((t0 + t1) / 2 - span / 2, span);
+    return setRange((t0 + t1) / 2 - span / 2, span, extra);
   }
 
-  function panTo(centerMs) {                 // hinspringen, Zoomstufe unveraendert lassen
+  function panTo(centerMs, extra) {                 // hinspringen, Zoomstufe unveraendert lassen
     var r = curRange();
     var span = r[1] - r[0];
-    return setRange(centerMs - span / 2, span);
+    return setRange(centerMs - span / 2, span, extra);
   }
 
   // Leinwand auf die Containerbreite bringen. to_html setzt eine Inline-Breite auf dem
@@ -327,28 +329,92 @@ _ZOOM_JS = """
     if (dragged) return;                       // war ein Pan, kein Klick
     var p = d.points && d.points[0];
     if (!p || !p.customdata || p.customdata.length !== 2) return;
-    centerOn(p.customdata[0], p.customdata[1]);
+    selected = order[Math.round(p.y)];
+    centerOn(p.customdata[0], p.customdata[1], rowLayout());
   });
 
-  function centerOn(start, end) {            // Balken/Marker: heranzoomen und ins Fenster holen
+  function centerOn(start, end, extra) {            // Balken/Marker: heranzoomen und ins Fenster holen
     var t0 = new Date(start).getTime(), t1 = new Date(end).getTime();
     var pad = Math.max(2 * 864e5, (t1 - t0) * 0.4);
-    scrollInto(zoomToSpan(t0 - pad, t1 + pad), (t0 + t1) / 2);
+    scrollInto(zoomToSpan(t0 - pad, t1 + pad, extra), (t0 + t1) / 2);
   }
 
-  // y-Position -> [start, end] des Versuchs, direkt aus der customdata der Balken gelesen
-  function rowSpans() {
-    if (gd._rowSpans) return gd._rowSpans;
-    var m = {};
-    (gd.data || []).forEach(function (t) {
-      if (t.type !== 'bar' || !t.customdata || !t.y) return;
-      Array.prototype.forEach.call(t.y, function (yv, i) { m[yv] = t.customdata[i]; });
+  // ── Zeilen: Sortierung und Markierung ──
+  // Jeder Versuch hat eine feste Nummer (id): seine y-Position in der Standardsortierung, so
+  // wie Python sie geliefert hat. order[Zeile] = id beschreibt die aktuelle Reihenfolge.
+  // Alles Zeilenbezogene wird aus den Ausgangsdaten (base) neu abgeleitet, nie aus dem
+  // gerade angezeigten Zustand.
+  var sorts = (gd.layout.meta && gd.layout.meta.sorts) || [];
+  var base = {
+    y:      gd.data.map(function (t) { return Array.from(t.y || []); }),
+    labels: Array.from((gd.layout.yaxis && gd.layout.yaxis.ticktext) || []),
+    shapes: JSON.parse(JSON.stringify(gd.layout.shapes || []))
+  };
+  var n        = base.labels.length;
+  var order    = base.labels.map(function (_, i) { return i; });
+  var selected = null;                       // id des markierten Versuchs
+
+  // id -> [start, end] des Versuchs, direkt aus der customdata der Balken gelesen
+  var spans = {};
+  gd.data.forEach(function (t, k) {
+    if (t.type !== 'bar' || !t.customdata) return;
+    base.y[k].forEach(function (id, i) { spans[id] = t.customdata[i]; });
+  });
+
+  // Beschriftungen, Statusfelder und Markierung passend zu order/selected
+  function rowLayout() {
+    var shapes = base.shapes.slice(0, n);    // Zebrastreifen haengen an der Zeile, nicht am Versuch
+    order.forEach(function (id, row) {
+      shapes.push(Object.assign({}, base.shapes[n + id], {y0: row - 0.5, y1: row + 0.5}));
     });
-    gd._rowSpans = m;
-    return m;
+    var row = order.indexOf(selected);
+    if (row >= 0) shapes.push({              // zuletzt, damit sie ueber Zebra und Statusfeld liegt
+      type: 'rect', layer: 'below',
+      xref: 'paper', x0: -2, x1: 1, yref: 'y', y0: row - 0.5, y1: row + 0.5,
+      fillcolor: 'rgba(22,33,62,0.16)', line: {color: '#16213e', width: 2}
+    });
+    return {
+      shapes: shapes,
+      'yaxis.ticktext': order.map(function (id) {
+        return id === selected ? '<b>' + base.labels[id] + '</b>' : base.labels[id];
+      })
+    };
   }
 
-  // Klick auf die Beschriftung links springt zum Versuch, OHNE die Zoomstufe zu aendern
+  function sortRows(newOrder) {
+    order = newOrder.slice();
+    var rowOf = [];
+    order.forEach(function (id, row) { rowOf[id] = row; });
+    // react statt restyle/update: ein restyle von y laesst Plotly den Achsentyp neu raten, und
+    // weil die Balken-x Dauern (Zahlen) sind, wuerde aus der Datums- eine Zahlenachse.
+    var data = gd.data.map(function (t, k) {
+      return Object.assign({}, t, {y: base.y[k].map(function (id) { return rowOf[id]; })});
+    });
+    var rows = rowLayout();
+    return Plotly.react(gd, data, Object.assign({}, gd.layout, {
+      shapes: rows.shapes,
+      yaxis: Object.assign({}, gd.layout.yaxis, {ticktext: rows['yaxis.ticktext']})
+    }));
+  }
+
+  if (sorts.length && n) {
+    var bar = document.createElement('label');
+    bar.style.cssText = 'display:inline-block;font:12px Arial,sans-serif;color:#333;margin:0 14px 4px 0';
+    bar.appendChild(document.createTextNode('Sortierung: '));
+    var sel = document.createElement('select');
+    sel.id = '__DIV__-sort';
+    sel.style.cssText = 'font:inherit;font-size:13px;padding:4px 6px;border:1px solid #bbb;border-radius:4px;background:#fff';
+    sorts.forEach(function (s, i) { sel.add(new Option(s.label, i)); });
+    sel.value = '0';                         // Browser stellen sonst beim Neuladen die alte Wahl her
+    sel.addEventListener('change', function () { sortRows(sorts[+sel.value].order); });
+    bar.appendChild(sel);
+    var host = document.getElementById('viz5-controls');
+    if (host) host.appendChild(bar);
+    else gd.parentNode.insertBefore(bar, gd);          // Standalone-HTML
+  }
+
+  // Klick auf die Beschriftung links springt zum Versuch, OHNE die Zoomstufe zu aendern, und
+  // markiert die Zeile. Ein zweiter Klick auf dieselbe Zeile hebt die Markierung nur auf.
   // (die Balken selbst sind oft nur 1-2 px breit, deshalb dieser Trefferbereich).
   // Die Zeile kommt aus der Mausposition ueber die y-Achse, nicht aus dem Label-Text:
   // identische Beschriftungen kommen mehrfach vor.
@@ -358,10 +424,17 @@ _ZOOM_JS = """
     if (!box || e.clientX >= box.left) return;                  // nur die Label-Spalte
     if (e.clientY < box.top || e.clientY > box.bottom) return;  // nicht Legende/Modebar
     var row  = Math.round(gd._fullLayout.yaxis.p2d(e.clientY - box.top));
-    var span = rowSpans()[row];
+    var id   = order[row];
+    var span = spans[id];
     if (!span) return;
+    if (id === selected) {
+      selected = null;
+      Plotly.relayout(gd, rowLayout());
+      return;
+    }
+    selected = id;
     var mid = (new Date(span[0]).getTime() + new Date(span[1]).getTime()) / 2;
-    scrollInto(panTo(mid), mid);              // Zeitraum verschieben UND ins Fenster scrollen
+    scrollInto(panTo(mid, rowLayout()), mid);              // Zeitraum verschieben UND ins Fenster scrollen
   });
 
   // Plotly legt neben der Pan-Flaeche (.nsewdrag) noch Ecken- und Kanten-Dragger an, die die
@@ -470,6 +543,29 @@ def _gap_rangebreaks(df, min_days):
                      merged[i + 1][0].strftime("%Y-%m-%d")])
         for i in range(len(merged) - 1)
         if (merged[i + 1][0] - merged[i][1]).days > min_days
+    ]
+
+
+def _sort_orders(df):
+    """Wählbare Zeilenreihenfolgen des Zeitstrahls: Liste von {label, order}.
+
+    order nennt die Versuche (Index in df = y_pos der Standardsortierung) von oben nach unten.
+    zoom_js() ordnet die Zeilen danach um; der erste Eintrag ist die Standardsortierung.
+    """
+    key = df.assign(
+        _camp=df["campaign"].map({c: i for i, c in enumerate(CAMPAIGNS)}).fillna(999),
+        _stat=df["status"].map({s: i for i, s in enumerate(
+            ["in_progress", "completed", "lost", "abandoned"])}).fillna(999),
+    )
+
+    def order(cols, ascending=True):
+        return [int(i) for i in key.sort_values(cols, ascending=ascending, kind="stable").index]
+
+    return [
+        {"label": "Zuletzt gespielt", "order": list(range(len(df)))},
+        {"label": "Kampagne",         "order": order(["_camp", "start_dt"])},
+        {"label": "Held",             "order": order(["heroes", "start_dt"])},
+        {"label": "Status",           "order": order(["_stat", "end_dt"], [True, False])},
     ]
 
 
@@ -584,7 +680,7 @@ def build():
             bases.append(start)
             hovers.append(hover)
             # ECHTES Enddatum, nicht die Balkengeometrie: die customdata steuert Klick-Zoom und
-            # Label-Klick (rowSpans im zoom_js), dort soll der reale Zeitraum stehen.
+            # Label-Klick (spans im zoom_js), dort soll der reale Zeitraum stehen.
             spans.append([row["start_date"], row["end_date"]])
 
         fig.add_trace(go.Bar(
@@ -729,7 +825,8 @@ def build():
             ticks="",
             tickfont=dict(size=10),
         ),
-        shapes=shapes,
+        shapes=shapes,               # erst n Zebrastreifen, dann n Beschriftungsfelder (siehe applyRows)
+        meta=dict(sorts=_sort_orders(df)),
         margin=dict(l=MARGIN_LEFT, r=MARGIN_RIGHT, t=MARGIN_TOP, b=MARGIN_BOTTOM),
         template="plotly_white",
         dragmode=False,              # Pannen macht zoom_js() selbst, siehe minallowed oben
