@@ -242,11 +242,11 @@ Gantt-style timeline of all detected campaign attempts.
   - **Object** with `pool` + `finale` → *pool* campaign (see below).
 - `"require_tag": true` (object form only) makes the campaign **opt-in per play**: only plays whose comment contains `campaign` / `kampagne` (`has_campaign_tag`) are considered for it at all. The filter runs *before* the attempts are built, so an untagged play cannot shift attempt boundaries (`GAP_DAYS`, `won_pool`, `finale_played`) or inflate `play_count`. `BGG_Export.py` prints one line per campaign counting the plays it skipped this way, so a forgotten keyword does not vanish silently.
 - Plays matching campaign scenarios are grouped by hero combination and campaign (aspects are ignored; only your own heroes from `color` count)
-- Attempts are split if consecutive plays are more than `GAP_DAYS` (60) days apart
+- Attempts are split if consecutive plays are more than `GAP_DAYS` (90) days apart
 - **Status** is assigned as:
   - `completed` — campaign finished (sequential: all scenarios won in order; pool: finale won)
   - `lost` — the last scenario was lost at Expert / Expert II difficulty
-  - `in_progress` — last play within 90 days of the most recent play in the dataset
+  - `in_progress` — last play within `GAP_DAYS` (90) days of the most recent play in the dataset. This is deliberately the same limit as for splitting attempts, so an attempt shown as running can always be continued
   - `abandoned` — otherwise
 - Whether an attempt is exported depends on its status (`_qualifies`). *Tagged* means at least one of its plays has `campaign` / `kampagne` in the comment; *scenarios* counts distinct scenarios reached, won or lost — replaying the first scenario after a loss is not progress:
 

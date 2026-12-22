@@ -60,6 +60,52 @@ class ExportTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def _export_campaigns(self, plays):
+        """Führt den Export mit (Datum, Kommentar)-Partien aus und liefert die Kampagnen-Zeilen."""
+        n = len(plays)
+        xml = f'<plays total="{n}">' + ''.join(
+            f'<play id="{n - i}" date="{date}" quantity="1" incomplete="0" nowinstats="0">'
+            f'<comments>{escape(comment)}</comments></play>'
+            for i, (date, comment) in enumerate(plays)
+        ) + '</plays>'
+        with tempfile.TemporaryDirectory() as tmp:
+            previous = os.getcwd()
+            try:
+                os.chdir(tmp)
+                with patch('requests.get', return_value=Mock(text=xml)), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    runpy.run_path(str(ROOT / 'BGG_Export.py'), run_name='__main__')
+                with open('marvel_champions_campaigns.csv', encoding='utf-8', newline='') as f:
+                    return list(csv.DictReader(f, delimiter=';'))
+            finally:
+                os.chdir(previous)
+
+    def test_campaign_gap_limit_matches_in_progress_limit(self):
+        # Letzte Partie im Datensatz: 2026-12-21
+        plays = [
+            # 80 Tage Abstand → ein laufender Versuch
+            ('2026-10-02', 'Jessica Jones Justice vs Black Widow Campaign - won'),
+            ('2026-12-21', 'Jessica Jones Justice vs Batroc Campaign - won'),
+            # genau 90 Tage → gehört noch zusammen
+            ('2026-09-22', 'Hulk Aggression vs Black Widow Campaign - won'),
+            ('2026-12-21', 'Hulk Aggression vs Batroc Campaign - won'),
+            # 91 Tage → getrennt; die späte Partie startet keinen neuen Versuch
+            ('2026-09-20', 'Thor Aggression vs Black Widow Campaign - won'),
+            ('2026-09-21', 'Thor Aggression vs Batroc Campaign - won'),
+            ('2026-12-21', 'Thor Aggression vs M.O.D.O.K. Campaign - won'),
+            # Pool-Kampagne, 80 Tage → ein laufender Versuch
+            ('2026-10-02', 'Iron Man Aggression vs The Getaway Campaign - won'),
+            ('2026-12-21', 'Iron Man Aggression vs Protection Racket Campaign - won'),
+        ]
+        attempts = sorted((r['campaign'], r['heroes'], r['status'], r['play_count'])
+                          for r in self._export_campaigns(plays))
+        self.assertEqual(attempts, [
+            ('Agents of S.H.I.E.L.D.', 'Hulk', 'in_progress', '2'),
+            ('Agents of S.H.I.E.L.D.', 'Jessica Jones', 'in_progress', '2'),
+            ('Agents of S.H.I.E.L.D.', 'Thor', 'abandoned', '2'),
+            ('Fear no Evil', 'Iron Man', 'in_progress', '2'),
+        ])
+
     def test_campaign_visibility_depends_on_status(self):
         # Letzte Partie im Datensatz: 2026-09-01 → Januar-Versuche sind abgebrochen,
         # Ende-August-Versuche laufen noch (<= 90 Tage).
@@ -86,24 +132,8 @@ class ExportTests(unittest.TestCase):
             ('2026-02-01', 'Adam Warlock vs Spiral - won'),
             ('2026-02-02', 'Adam Warlock vs Mojo - won'),
         ]
-        n = len(plays)
-        xml = f'<plays total="{n}">' + ''.join(
-            f'<play id="{n - i}" date="{date}" quantity="1" incomplete="0" nowinstats="0">'
-            f'<comments>{escape(comment)}</comments></play>'
-            for i, (date, comment) in enumerate(plays)
-        ) + '</plays>'
-        with tempfile.TemporaryDirectory() as tmp:
-            previous = os.getcwd()
-            try:
-                os.chdir(tmp)
-                with patch('requests.get', return_value=Mock(text=xml)), \
-                        contextlib.redirect_stdout(io.StringIO()):
-                    runpy.run_path(str(ROOT / 'BGG_Export.py'), run_name='__main__')
-                with open('marvel_champions_campaigns.csv', encoding='utf-8', newline='') as f:
-                    attempts = {(r['campaign'], r['heroes'], r['status'])
-                                for r in csv.DictReader(f, delimiter=';')}
-            finally:
-                os.chdir(previous)
+        attempts = {(r['campaign'], r['heroes'], r['status'])
+                    for r in self._export_campaigns(plays)}
         self.assertEqual(attempts, {
             ('The Rise of Red Skull', 'Captain Marvel', 'abandoned'),
             ('The Rise of Red Skull', 'Iron Man', 'in_progress'),

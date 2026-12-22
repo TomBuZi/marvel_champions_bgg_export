@@ -593,9 +593,11 @@ if __name__ == "__main__":
             return tagged and n_scen >= 2
         return True  # completed / lost
 
-    # Zwei Plays gehören zum selben Versuch, wenn sie < GAP_DAYS Tage auseinander liegen.
+    # Zwei Plays gehören zum selben Versuch, wenn sie höchstens GAP_DAYS Tage auseinander liegen.
     # Größere Lücken → alter Versuch wird als abgebrochen markiert, neuer beginnt.
-    GAP_DAYS = 60
+    # Dieselbe Grenze entscheidet über 'in_progress' (_still_recent): was als laufend
+    # angezeigt wird, muss sich auch fortsetzen lassen.
+    GAP_DAYS = 90
 
     def _days_since_last(att, play):
         """Tage zwischen der letzten akzeptierten Partie des Versuchs und play."""
@@ -676,7 +678,7 @@ if __name__ == "__main__":
                 _last_dt = _dt.strptime(current["plays"][-1]["date"], "%Y-%m-%d")
             except ValueError:
                 _last_dt = None
-            _still_recent = bool(_max_dt and _last_dt and (_max_dt - _last_dt).days <= 90)
+            _still_recent = bool(_max_dt and _last_dt and (_max_dt - _last_dt).days <= GAP_DAYS)
             _close(_classify_incomplete(current, scen_list, _still_recent))
 
     # State Machine pro (combo, campaign): Plays chronologisch in Versuche aufteilen
@@ -768,7 +770,7 @@ if __name__ == "__main__":
                 _last_dt = _dt.strptime(current["plays"][-1]["date"], "%Y-%m-%d")
             except ValueError:
                 _last_dt = None
-            _still_recent = bool(_max_dt and _last_dt and (_max_dt - _last_dt).days <= 90)
+            _still_recent = bool(_max_dt and _last_dt and (_max_dt - _last_dt).days <= GAP_DAYS)
             _finalize_attempt(current, _classify_incomplete(current, scen_list, _still_recent))
             if _qualifies(current, scen_list):
                 campaign_attempts.append(current)
