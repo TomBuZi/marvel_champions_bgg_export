@@ -310,6 +310,7 @@ html = f"""<!DOCTYPE html>
     </div>
     <div class="viz-plotly" id="viz5-plotly">
       <div class="viz-hint">
+        Zuletzt gespielte Versuche oben &middot;
         <b>Ziehen</b>: Zeitachse verschieben &middot;
         <b>Strg</b> oder <b>Shift</b> + Mausrad: Zeitachse spreizen bzw. stauchen &middot;
         Klick auf die Beschriftung links: zum Versuch springen &middot;

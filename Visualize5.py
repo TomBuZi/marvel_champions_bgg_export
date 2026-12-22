@@ -67,7 +67,7 @@ RESULT_ICONS = {
     "incomplete": "\u25CB",
 }
 
-CAMPAIGN_BG_COLORS = ["#FAFAFA", "#F0F0F0"]  # zebra background for campaign groups
+ROW_BG_COLORS = ["#FAFAFA", "#F0F0F0"]  # Zebra-Hintergrund der Versuchszeilen
 
 # --- Zeitstrahl-Geometrie --- #
 PLOT_DIV_ID   = "viz5-chart"   # feste Div-ID, damit das Zoom-JS den Plot findet
@@ -85,7 +85,8 @@ MARKER_SIZE_DENSE = 7          # an dichten Tagen, damit die Marker noch auseina
 DENSE_DAY_PLAYS   = 4          # ab so vielen Partien am selben Tag gilt "dicht"
 MARGIN_LEFT   = 330
 MARGIN_RIGHT  = 25
-MARGIN_TOP    = 72             # Titel + einzeilige horizontale Legende
+TOP_AXIS_H    = 24             # Datums-Ticks über der Plotfläche
+MARGIN_TOP    = 72 + TOP_AXIS_H  # Titel + einzeilige horizontale Legende + obere Datumsachse
 MARGIN_BOTTOM = 38             # Datums-Ticks (ohne Achsentitel)
 X_PAD_DAYS    = 30             # Luft links/rechts, damit der erste/letzte Eintrag nicht am Rand klebt
 # Engster Zoom. Bewusst so gross, dass Plotly als feinsten Tick noch ganze TAGE waehlt
@@ -484,12 +485,12 @@ def build():
         )
         return fig
 
-    # Sortierung: Kampagnen in Konfig-Reihenfolge, dann Startdatum
-    camp_order = {c: i for i, c in enumerate(CAMPAIGNS)}
-    df["_camp_ord"] = df["campaign"].map(camp_order).fillna(999)
+    # Sortierung: zuletzt gespielte Versuche oben. Die Startansicht zeigt nur die letzten
+    # INITIAL_MONTHS Monate — nach Kampagne sortiert blieben die oberen Zeilen dort leer.
+    # Nach Kampagne gruppiert ist weiterhin die Zusammenfassung (build_summary_html).
     df["start_dt"]  = pd.to_datetime(df["start_date"])
     df["end_dt"]    = pd.to_datetime(df["end_date"])
-    df = df.sort_values(["_camp_ord", "start_dt"]).reset_index(drop=True)
+    df = df.sort_values(["end_dt", "start_dt"], ascending=False, kind="stable").reset_index(drop=True)
 
     # Numerische y-Positionen, damit identische Labels (gleicher Kombi, mehrere Versuche)
     # nicht von Plotly zusammengelegt werden
@@ -505,25 +506,18 @@ def build():
         for _, row in df.iterrows()
     ]
 
-    # --- Zebra-Hintergrund pro Kampagne --- #
-    shapes = []
-    unique_campaigns = []
-    for c in df["campaign"]:
-        if c not in unique_campaigns:
-            unique_campaigns.append(c)
-    camp_color = {c: CAMPAIGN_BG_COLORS[i % 2] for i, c in enumerate(unique_campaigns)}
-    for camp in unique_campaigns:
-        rows = df[df["campaign"] == camp]
-        y_min = rows["y_pos"].min() - 0.5
-        y_max = rows["y_pos"].max() + 0.5
-        shapes.append(dict(
+    # --- Zebra-Hintergrund pro Zeile --- #
+    shapes = [
+        dict(
             type="rect",
             xref="paper", x0=0, x1=1,
-            yref="y",     y0=y_min, y1=y_max,
-            fillcolor=camp_color[camp],
+            yref="y",     y0=y - 0.5, y1=y + 0.5,
+            fillcolor=ROW_BG_COLORS[y % 2],
             line=dict(width=0),
             layer="below",
-        ))
+        )
+        for y in df["y_pos"]
+    ]
 
     # --- Statusfarbe hinter der Beschriftungsspalte --- #
     # x läuft in Paper-Einheiten der PLOTFLÄCHE, die Spalte liegt im linken Rand also bei
@@ -676,7 +670,23 @@ def build():
     # bei voller Zeitachse gibt es nichts zu verschieben. Doppelklick zeigt alles.
     x_start = max(x_min, x_max - pd.DateOffset(months=INITIAL_MONTHS))
 
+    # Zweite Datumsachse oben, damit die Daten auch ohne Scrollen ans Ende lesbar sind.
+    # matches="x" koppelt sie an die untere: zoom_js() setzt weiterhin nur xaxis.range.
+    # Plotly zeichnet eine Achse nur, wenn eine Spur auf ihr liegt, daher die unsichtbare;
+    # hoverinfo="skip" hält sie aus Hover und Klick heraus.
+    fig.add_trace(go.Scatter(
+        x=[x_max], y=[0], xaxis="x2", mode="markers",
+        marker=dict(opacity=0), hoverinfo="skip", showlegend=False,
+    ))
+    rangebreaks = _gap_rangebreaks(df, GAP_COMPRESS_DAYS)
+
     fig.update_layout(
+        xaxis2=dict(
+            type="date", overlaying="x", side="top", matches="x",
+            range=[x_start, x_max], minallowed=x_min, maxallowed=x_max,
+            rangebreaks=rangebreaks,
+            showgrid=False, zeroline=False, ticks="outside", ticklen=4,
+        ),
         # Titel und Legende links verankern: die Leinwand ist breiter als jedes Fenster,
         # rechtsb\u00fcndige Elemente w\u00e4ren erst nach ~1700 px Scrollen sichtbar
         title=dict(
@@ -697,7 +707,7 @@ def build():
             # Plotlys Pan abgeschaltet (dragmode=False) und zoom_js() pannt selbst.
             minallowed=x_min,
             maxallowed=x_max,
-            rangebreaks=_gap_rangebreaks(df, GAP_COMPRESS_DAYS),
+            rangebreaks=rangebreaks,
             showgrid=True,
             gridcolor="#e0e0e0",
             ticks="outside",
@@ -726,7 +736,7 @@ def build():
         hovermode="closest",
         legend=dict(
             orientation="h",
-            yanchor="bottom", y=1.005,
+            yanchor="bottom", y=1 + TOP_AXIS_H / (ROW_PITCH * n),   # über der oberen Datumsachse
             xanchor="left",   x=0,
             font=dict(size=10),
         ),
